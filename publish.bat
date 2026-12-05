@@ -28,7 +28,7 @@ git push
 echo.
 echo ============================================================
 echo   Done! Site will update in 1-2 minutes:
-echo   https://biblioteka-shpsa.pages.dev
+echo   https://library-shpsa.pages.dev
 echo ============================================================
 echo.
 pause
