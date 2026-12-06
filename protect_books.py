@@ -12,7 +12,6 @@ encrypted_dir = 'encrypted_pages'
 PASSWORD = "https://library-shpsa.pages.dev/1008" # <-- ВАШ ПАРОЛЬ
 
 # --- ПРИНУДИТЕЛЬНАЯ НАСТРОЙКА ПУТЕЙ ---
-# Добавляем путь к Node.js в PATH для текущего процесса Python
 NODE_PATH = r"C:\Program Files\nodejs"
 if os.path.exists(NODE_PATH):
     os.environ["PATH"] = NODE_PATH + os.pathsep + os.environ.get("PATH", "")
@@ -56,7 +55,9 @@ for index, row in df.iterrows():
 
     found_file = None
     for f in os.listdir(files_dir):
-        if f.startswith(inv_num):
+        # Ищем файл, который начинается с инвентарного номера
+        # (учитываем, что в папке files могут быть пробелы или подчеркивания)
+        if f.startswith(inv_num) or f.startswith(inv_num.replace(' ', '_')):
             found_file = f
             break
 
@@ -66,19 +67,29 @@ for index, row in df.iterrows():
     html_filename = f"read_{safe_inv_name}.html"
     html_path = os.path.join(output_dir, html_filename)
     
+    # Кодируем имя файла для URL (чтобы русские буквы и пробелы работали)
     file_url = f"/files/{urllib.parse.quote(found_file)}"
 
+    # --- ЗДЕСЬ МЫ ЗАМЕНИЛИ КНОПКУ НА IFRAME ---
     html_content = f"""<!DOCTYPE html>
 <html lang="ru">
-<head><meta charset="UTF-8"><title>Скачать: {inv_num}</title>
-<style>body {{ font-family: sans-serif; text-align: center; padding: 50px; background: #1a1308; color: #f0e3c2; }} a {{ display: inline-block; padding: 15px 30px; background: #c9a24a; color: #000; text-decoration: none; border-radius: 8px; font-weight: bold; }} </style>
+<head>
+    <meta charset="UTF-8">
+    <title>Чтение: {inv_num}</title>
+    <style>
+        body {{ margin: 0; padding: 0; background: #1a1308; }}
+        iframe {{ width: 100%; height: 100vh; border: none; }}
+    </style>
 </head>
-<body><h1>Файл: {inv_num}</h1><a href="{file_url}" target="_blank">Скачать файл</a></body></html>"""
+<body>
+    <iframe src="{file_url}"></iframe>
+</body>
+</html>"""
 
     with open(html_path, 'w', encoding='utf-8') as f:
         f.write(html_content)
     count += 1
-    print(f"Создана прокладка для {inv_num}")
+    print(f"Создана страница для чтения {inv_num}")
 
 print(f"\nСоздано HTML-файлов: {count}")
 
@@ -91,11 +102,8 @@ print("Запускаю шифрование...")
 html_files = glob.glob(os.path.join(output_dir, '*.html'))
 files_string = " ".join([f'"{f}"' for f in html_files])
 
-# ИСПОЛЬЗУЕМ ПОЛНЫЙ ПУТЬ К npx.cmd
 NPX_PATH = r"C:\Program Files\nodejs\npx.cmd"
-# Проверяем, существует ли файл
 if not os.path.exists(NPX_PATH):
-    # Если нет, пробуем найти его в папке node_modules
     NPX_PATH = r"C:\Program Files\nodejs\node_modules\npm\bin\npx-cli.js"
     cmd = f'node "{NPX_PATH}" staticrypt {files_string} -r -p "{PASSWORD}" -d {encrypted_dir}'
 else:
@@ -104,7 +112,6 @@ else:
 print(f"Выполняю: {cmd}\n")
 
 try:
-    # Запускаем без capture_output, чтобы видеть прогресс в реальном времени
     subprocess.run(cmd, shell=True, check=True)
     print("\n✅ Шифрование завершено успешно!")
     print(f"Файлы лежат в папке: {encrypted_dir}")
