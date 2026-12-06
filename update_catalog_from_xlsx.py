@@ -216,6 +216,7 @@ def main():
         section = clean_str(get("section")) or "Без раздела"
         section = SECTION_FIX.get(section, section)
         inventory = clean_str(get("inventory"))
+        inventory = inventory.replace(" ", "_")
         date_added = clean_date(get("date_added"))
         cover = clean_str(get("cover"))
         file_link = clean_str(get("file_link"))
