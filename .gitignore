@@ -1,5 +1,6 @@
 # Local Netlify folder
 .netlify
+
 # --- Диагностические и вспомогательные скрипты ---
 apply_new_numbers.py
 apply_fix.py
@@ -16,3 +17,10 @@ duplicates*.xlsx
 
 # --- Служебные картинки ---
 https_biblioteka-shpsa_pages_dev*.png
+
+# --- ВАЖНО: Папки, которые ДОЛЖНЫ быть на сайте ---
+# Восклицательный знак (!) отменяет игнорирование.
+# Убеждаемся, что Git не игнорирует папки с книгами и зашифрованными страницами.
+!files/
+!encrypted_pages/
+!protected_pages/

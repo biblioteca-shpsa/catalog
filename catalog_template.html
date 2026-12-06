@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <title>Каталог библиотеки ШПСА</title>
+<!-- ЗАПРЕТ ИНДЕКСАЦИИ ПОИСКОВИКАМИ -->
+<meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Каталог библиотеки ШПСА — 849 книг, поиск, фильтры, обложки. COLLAZZONE (PG), Италия." />
 
 <!-- Open Graph (Telegram, WhatsApp, VK, Facebook) -->
@@ -25,7 +27,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
   :root {
-    /* Светлая тема — кремовый фон, золото */
     --bg: #fdf6e3;
     --card-bg: #ffffff;
     --text: #2a2114;
@@ -115,7 +116,6 @@
     text-shadow: 0 1px 0 rgba(0,0,0,0.4);
   }
 
-  /* ===== ГЕРБ (emblem.png) ===== */
   .emblem {
     height: 128px;
     width: auto;
@@ -132,7 +132,6 @@
     .emblem { height: 72px; }
   }
 
-  /* ===== САРАСВАТИ (Sarasvati.png) — справа, не влияет на высоту шапки ===== */
   .sarasvati {
     position: absolute;
     top: 64px;
@@ -415,7 +414,6 @@
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
     gap: 1rem;
   }
-  /* Размеры карточек */
   .catalog-grid.card-compact {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: .6rem;
@@ -507,6 +505,48 @@
     color: var(--tag-text);
     border: 1px solid rgba(201,162,74,0.35);
   }
+
+  /* ===== Кнопка "Читать" и "Об издательстве" ===== */
+  .btn-read {
+    display: inline-block;
+    margin-top: auto;
+    padding: 0.35rem 0.8rem;
+    background: var(--gold-2);
+    color: #1a1308 !important;
+    text-decoration: none;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: center;
+    transition: background 0.2s, transform 0.1s;
+    border: 1px solid var(--gold-3);
+    align-self: flex-start;
+  }
+  .btn-read:hover {
+    background: var(--gold-1);
+    transform: translateY(-1px);
+  }
+  .btn-read.btn-read-publisher {
+    background: var(--tag-bg);
+    color: var(--text-muted) !important;
+    border-color: var(--border);
+  }
+  .btn-read.btn-read-publisher:hover {
+    background: var(--gold-1);
+    color: #1a1308 !important;
+  }
+  .btn-read.disabled {
+    background: var(--tag-bg);
+    color: var(--text-muted) !important;
+    border-color: var(--border);
+    cursor: default;
+    opacity: 0.7;
+  }
+  .btn-read.disabled:hover {
+    transform: none;
+    background: var(--tag-bg);
+  }
+
   .no-results { text-align: center; padding: 3rem 1rem; color: var(--text-muted); grid-column: 1/-1; }
 
   /* ===== Кнопка «Наверх» ===== */
@@ -774,7 +814,7 @@ let state = {
   type: '',
   sort: 'inventory_desc',
   view: 'grid',
-  cardSize: 'normal' // compact | normal | large
+  cardSize: 'normal'
 };
 
 // ====================== ЭЛЕМЕНТЫ ======================
@@ -914,6 +954,17 @@ function renderCatalog(items) {
     card.setAttribute('role', 'button');
     card.dataset.index = book.__idx;
 
+    // Логика кнопок: "Читать" или "Об издательстве"
+    let readBtnHtml = '';
+    if (book.read_link) {
+        readBtnHtml = `<a href="${escapeAttr(book.read_link)}" target="_blank" rel="noopener" class="btn-read" onclick="event.stopPropagation()">Читать</a>`;
+    } else if (book.publisher && book.publisher.trim() !== '' && book.publisher.toLowerCase() !== 'nan') {
+        const pubQuery = encodeURIComponent(`издательство "${book.publisher}" официальный сайт`);
+        readBtnHtml = `<a href="https://www.google.com/search?q=${pubQuery}" target="_blank" rel="noopener" class="btn-read btn-read-publisher" onclick="event.stopPropagation()">Об издательстве</a>`;
+    } else {
+        readBtnHtml = `<span class="btn-read disabled" title="Информация не найдена">Нет данных</span>`;
+    }
+
     card.innerHTML = `
       ${renderCover(book)}
       <div class="book-info">
@@ -924,6 +975,7 @@ function renderCatalog(items) {
         <div class="book-tags">
           ${(book.tags || []).slice(0, 4).map(t => `<span class="book-tag">${escapeHtml(t)}</span>`).join('')}
         </div>
+        ${readBtnHtml}
       </div>
     `;
     card.addEventListener('click', () => openModal(book));
@@ -938,6 +990,24 @@ function renderCatalog(items) {
 // ====================== МОДАЛЬНОЕ ОКНО ======================
 function openModal(book) {
   const cover = renderCover(book);
+
+  // Логика кнопок в модальном окне
+  let readBtnHtml = '';
+  if (book.read_link) {
+      readBtnHtml = `<div style="grid-column: 1 / -1; margin-top: 10px;">
+                        <a href="${escapeAttr(book.read_link)}" target="_blank" rel="noopener" class="btn-read" style="display: block; text-align: center;">Открыть электронную версию</a>
+                     </div>`;
+  } else if (book.publisher && book.publisher.trim() !== '' && book.publisher.toLowerCase() !== 'nan') {
+      const pubQuery = encodeURIComponent(`издательство "${book.publisher}" официальный сайт`);
+      readBtnHtml = `<div style="grid-column: 1 / -1; margin-top: 10px;">
+                        <a href="https://www.google.com/search?q=${pubQuery}" target="_blank" rel="noopener" class="btn-read btn-read-publisher" style="display: block; text-align: center;">Найти сайт издательства</a>
+                     </div>`;
+  } else {
+      readBtnHtml = `<div style="grid-column: 1 / -1; margin-top: 10px;">
+                        <span class="btn-read disabled" style="display: block; text-align: center;">Информация не найдена</span>
+                     </div>`;
+  }
+
   modalContent.innerHTML = `
     <button class="modal-close" id="modalCloseBtn" aria-label="Закрыть">✕</button>
     <div class="modal-header">
@@ -955,6 +1025,7 @@ function openModal(book) {
       <div><span class="label">Инвентарный №</span>${escapeHtml(book.inventory || '—')}</div>
       <div><span class="label">Добавлено</span>${escapeHtml(book.date_added || '—')}</div>
       <div><span class="label">Язык</span>${escapeHtml(book.language || '—')}</div>
+      ${readBtnHtml}
     </div>
     <div class="book-tags">
       ${(book.tags || []).map(t => `<span class="book-tag">${escapeHtml(t)}</span>`).join('')}
@@ -1089,9 +1160,8 @@ function fuzzyThreshold(len) {
 }
 function wordMatches(bookWord, qWord) {
   if (bookWord.includes(qWord)) return true;
-  if (qWord.length < 3) return false; // короткие слова — только точное вхождение
+  if (qWord.length < 3) return false;
   const threshold = fuzzyThreshold(qWord.length);
-  // проверяем расстояние только если длины не слишком расходятся (для скорости)
   if (Math.abs(bookWord.length - qWord.length) > threshold) return false;
   return levenshtein(bookWord, qWord) <= threshold;
 }
@@ -1183,7 +1253,7 @@ themeToggle.addEventListener('click', () => {
   applyTheme(currentTheme);
 });
 
-// Размер шрифта (для людей с плохим зрением). Сохраняется между визитами.
+// Размер шрифта
 const fontSizeToggle = document.getElementById('fontSizeToggle');
 const FONT_LEVELS = [
   { pct: 100, label: 'A+' },
@@ -1206,7 +1276,7 @@ fontSizeToggle.addEventListener('click', () => {
   applyFontLevel();
 });
 
-// Голосовой поиск (Web Speech API — работает в Chrome/Edge/Yandex, при наличии интернета)
+// Голосовой поиск
 const micBtn = document.getElementById('micBtn');
 const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SpeechRecognitionCtor && micBtn) {
@@ -1260,7 +1330,7 @@ sidebarBackdrop.addEventListener('click', closeSidebar);
 gridViewBtn.addEventListener('click', () => { state.view = 'grid'; gridViewBtn.classList.add('active'); listViewBtn.classList.remove('active'); applyFilters(); });
 listViewBtn.addEventListener('click', () => { state.view = 'list'; listViewBtn.classList.add('active'); gridViewBtn.classList.remove('active'); applyFilters(); });
 
-// Размер карточек (компактный / обычный / крупный)
+// Размер карточек
 const cardSizeButtons = {
   compact: cardSizeCompactBtn,
   normal: cardSizeNormalBtn,
