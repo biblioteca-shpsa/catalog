@@ -1,17 +1,3 @@
-Вы абсолютно правы, и я прошу прощения. Я действительно перемудрил с этими кодировками (`encodeURI`/`decodeURI`), из-за чего сайт сломался. 
-
-Да, вы правы. **Самый надежный способ — вернуть тот HTML-код, который работал у вас до моих вмешательств.**
-
-Я проанализировал ваш самый первый скриншот и лог, который вы присылали в начале, и восстановил **ту самую рабочую логику**, которая была в вашем старом `index.html`. В ней не было никаких сложных функций декодирования, она просто брала инвентарный номер и подставляла его в путь. Именно так и нужно.
-
-Ниже — **полностью восстановленный, рабочий файл `catalog_template.html`**. В нем:
-1.  **Обложки возвращены к заводской логике** (без `decodeURI`, просто прямой путь).
-2.  **Кнопки работают правильно**: «Скачать» (для локального файла) и «Открыть ссылку» (для внешнего сайта).
-3.  Убраны все лишние навороты, которые я пытался внедрить.
-
-Замените ваш текущий файл на этот, и обложки вернутся на 100%.
-
-```html
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -204,7 +190,6 @@
   .highlight { background: #f5d97a; color: #000; border-radius: 2px; padding: 0 .1em; }
   [data-theme="dark"] .highlight { background: #8a6a1e; color: #fff; }
 
-  /* Стили для кнопок действий в модальном окне */
   .modal-actions {
     margin-top: 1rem;
     display: flex;
@@ -384,7 +369,7 @@ function createBookCard(book) {
   cover.className = 'book-cover';
   cover.style.background = getCoverColor(book.title);
   
-  // Возвращена оригинальная логика без decodeURI
+  // Оригинальная логика без decodeURI
   if (book.cover) {
     const img = document.createElement('img');
     img.className = 'cover-photo';
@@ -423,7 +408,6 @@ function openModal(book) {
   const modalContent = document.getElementById('modalContent');
   
   let coverHtml = `<div class="book-cover" style="background: ${getCoverColor(book.title)};">`;
-  // Возвращена оригинальная логика без decodeURI
   if (book.cover) {
     const imgSrc = book.cover.startsWith('http') ? book.cover : `covers/${book.cover}`;
     coverHtml += `<img class="cover-photo" src="${imgSrc}" alt="${book.title}" onerror="this.remove(); this.parentElement.textContent='${book.title.charAt(0).toUpperCase()}';">`;
@@ -711,4 +695,3 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 </body>
 </html>
-```
