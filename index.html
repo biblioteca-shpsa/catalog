@@ -369,17 +369,18 @@ function createBookCard(book) {
   cover.className = 'book-cover';
   cover.style.background = getCoverColor(book.title);
   
+  // ИСПРАВЛЕНИЕ: используем decodeURI, чтобы браузер не ломал русские буквы и пробелы
   if (book.cover) {
     const img = document.createElement('img');
     img.className = 'cover-photo';
-    img.src = book.cover.startsWith('http') ? book.cover : `covers/${book.cover}`;
+    img.src = book.cover.startsWith('http') ? book.cover : decodeURI(`covers/${book.cover}`);
     img.alt = book.title;
     img.onerror = () => { img.remove(); cover.textContent = book.title.charAt(0).toUpperCase(); };
     cover.appendChild(img);
   } else if (book.inventory) {
     const img = document.createElement('img');
     img.className = 'cover-photo';
-    img.src = `covers/${book.inventory}.jpg`;
+    img.src = decodeURI(`covers/${book.inventory}.jpg`);
     img.alt = book.title;
     img.onerror = () => { img.remove(); cover.textContent = book.title.charAt(0).toUpperCase(); };
     cover.appendChild(img);
@@ -407,32 +408,26 @@ function openModal(book) {
   const modalContent = document.getElementById('modalContent');
   
   let coverHtml = `<div class="book-cover" style="background: ${getCoverColor(book.title)};">`;
+  // ИСПРАВЛЕНИЕ: используем decodeURI в модальном окне
   if (book.cover) {
-    const imgSrc = book.cover.startsWith('http') ? book.cover : `covers/${book.cover}`;
+    const imgSrc = book.cover.startsWith('http') ? book.cover : decodeURI(`covers/${book.cover}`);
     coverHtml += `<img class="cover-photo" src="${imgSrc}" alt="${book.title}" onerror="this.remove(); this.parentElement.textContent='${book.title.charAt(0).toUpperCase()}';">`;
   } else if (book.inventory) {
-    coverHtml += `<img class="cover-photo" src="covers/${book.inventory}.jpg" alt="${book.title}" onerror="this.remove(); this.parentElement.textContent='${book.title.charAt(0).toUpperCase()}';">`;
+    coverHtml += `<img class="cover-photo" src="${decodeURI(`covers/${book.inventory}.jpg`)}" alt="${book.title}" onerror="this.remove(); this.parentElement.textContent='${book.title.charAt(0).toUpperCase()}';">`;
   } else {
     coverHtml += book.title.charAt(0).toUpperCase();
   }
   coverHtml += `</div>`;
 
-  // --- ЛОГИКА КНОПОК ---
   let actionsHtml = '<div class="modal-actions">';
-  
-  // Кнопка "Скачать" (для локального файла)
   if (book.file_link) {
     actionsHtml += `<a href="${book.file_link}" download class="action-btn btn-download">⬇️ Скачать</a>`;
   }
-
-  // Кнопка "Открыть ссылку" (для внешнего сайта)
   if (book.external_link) {
     actionsHtml += `<a href="${book.external_link}" target="_blank" class="action-btn btn-external">🔗 Открыть ссылку</a>`;
   }
-  
   actionsHtml += '</div>';
   
-  // Если кнопок нет, просто не выводим контейнер
   if (actionsHtml === '<div class="modal-actions"></div>') {
       actionsHtml = '';
   }
