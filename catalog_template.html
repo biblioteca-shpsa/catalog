@@ -190,7 +190,6 @@
   .highlight { background: #f5d97a; color: #000; border-radius: 2px; padding: 0 .1em; }
   [data-theme="dark"] .highlight { background: #8a6a1e; color: #fff; }
 
-  /* Стили для кнопок действий в модальном окне */
   .modal-actions {
     margin-top: 1rem;
     display: flex;
@@ -215,12 +214,12 @@
     opacity: 0.9;
     transform: translateY(-1px);
   }
-  .btn-read {
+  .btn-download {
     background: var(--accent);
     color: var(--accent-text);
     border: 1px solid var(--gold-2);
   }
-  .btn-download {
+  .btn-external {
     background: transparent;
     color: var(--accent);
     border: 1px solid var(--accent);
@@ -375,7 +374,7 @@ function createBookCard(book) {
     img.className = 'cover-photo';
     img.src = book.cover.startsWith('http') ? book.cover : `covers/${book.cover}`;
     img.alt = book.title;
-    img.onerror = () => img.remove();
+    img.onerror = () => { img.remove(); cover.textContent = book.title.charAt(0).toUpperCase(); };
     cover.appendChild(img);
   } else if (book.inventory) {
     const img = document.createElement('img');
@@ -418,13 +417,24 @@ function openModal(book) {
   }
   coverHtml += `</div>`;
 
-  let actionsHtml = '';
+  // --- ЛОГИКА КНОПОК ---
+  let actionsHtml = '<div class="modal-actions">';
+  
+  // Кнопка "Скачать" (для локального файла)
   if (book.file_link) {
-    actionsHtml = `
-      <div class="modal-actions">
-        <a href="${book.file_link}" target="_blank" class="action-btn btn-read">🔗 Открыть ссылку</a>
-      </div>
-    `;
+    actionsHtml += `<a href="${book.file_link}" download class="action-btn btn-download">⬇️ Скачать</a>`;
+  }
+
+  // Кнопка "Открыть ссылку" (для внешнего сайта)
+  if (book.external_link) {
+    actionsHtml += `<a href="${book.external_link}" target="_blank" class="action-btn btn-external">🔗 Открыть ссылку</a>`;
+  }
+  
+  actionsHtml += '</div>';
+  
+  // Если кнопок нет, просто не выводим контейнер
+  if (actionsHtml === '<div class="modal-actions"></div>') {
+      actionsHtml = '';
   }
 
   let tagsHtml = '';
