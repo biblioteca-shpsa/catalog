@@ -369,7 +369,6 @@ function createBookCard(book) {
   cover.className = 'book-cover';
   cover.style.background = getCoverColor(book.title);
   
-  // Оригинальная логика без decodeURI
   if (book.cover) {
     const img = document.createElement('img');
     img.className = 'cover-photo';
@@ -418,13 +417,19 @@ function openModal(book) {
   }
   coverHtml += `</div>`;
 
+  // --- ЛОГИКА КНОПОК ---
   let actionsHtml = '<div class="modal-actions">';
+  
+  // Кнопка для локального файла (зашифрованная страница)
   if (book.file_link) {
-    actionsHtml += `<a href="${book.file_link}" download class="action-btn btn-download">⬇️ Скачать</a>`;
+    actionsHtml += `<a href="${book.file_link}" target="_blank" class="action-btn btn-download">📖 Читать онлайн</a>`;
   }
+
+  // Кнопка для внешней ссылки (ЛитРес, магазины)
   if (book.external_link) {
-    actionsHtml += `<a href="${book.external_link}" target="_blank" class="action-btn btn-external">🔗 Открыть ссылку</a>`;
+    actionsHtml += `<a href="${book.external_link}" target="_blank" class="action-btn btn-external">🔗 Ссылка</a>`;
   }
+  
   actionsHtml += '</div>';
   
   if (actionsHtml === '<div class="modal-actions"></div>') {
