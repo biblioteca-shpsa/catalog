@@ -1,26 +1,36 @@
 # Local Netlify folder
 .netlify
 
-# --- Диагностические и вспомогательные скрипты ---
+# --- Диагностические и вспомогательные скрипты (не нужны на сайте) ---
 apply_new_numbers.py
 apply_fix.py
 compare_catalogs.py
 find_duplicates.py
 prepare_fix.py
 rename_covers.py
+convert_pdf_to_html.py
+add_links_to_catalog.py
+
+# --- Инструкции и документация ---
+*.docx
+*.txt
+README.md
 
 # --- Бэкапы и отчёты ---
 Каталог_backup*.xlsx
 Каталог. Библиотека.xlsx
 comparison_report.xlsx
 duplicates*.xlsx
+~$*.xlsx
 
 # --- Служебные картинки ---
 https_biblioteka-shpsa_pages_dev*.png
 
 # --- ВАЖНО: Папки, которые ДОЛЖНЫ быть на сайте ---
 # Восклицательный знак (!) отменяет игнорирование.
-# Убеждаемся, что Git не игнорирует папки с книгами и зашифрованными страницами.
-files/
 !encrypted_pages/
 !protected_pages/
+
+# --- Папки, которые НЕ должны быть на сайте ---
+# (PDF-файлы остаются только у вас на компьютере)
+files/
