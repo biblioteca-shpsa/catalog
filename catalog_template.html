@@ -67,6 +67,7 @@
     --gold-3: #e8d5a0;
   }
 
+  html.font-large { font-size: 118%; }
   * { box-sizing: border-box; }
   html, body { min-height: 100%; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Noto Serif", Georgia, serif; background: var(--bg); color: var(--text); transition: background .25s ease, color .25s ease; min-height: 100vh; }
@@ -245,7 +246,6 @@
         <img class="emblem" src="emblem.png" alt="Герб библиотеки ШПСА" />
         Каталог библиотеки ШПСА
         <span class="book-count" id="totalCount"></span>
-        <span class="visit-count" title="Всего просмотров страницы">👁 <span id="finicount_views">…</span></span>
       </h1>
       <div class="header-actions">
         <img class="sarasvati" src="Sarasvati.png" alt="Сарасвати" />
@@ -296,7 +296,9 @@
             <option value="date_desc">Добавлено (сначала новые)</option>
             <option value="date_asc">Добавлено (сначала старые)</option>
             <option value="author_asc">Автор (А-Я)</option>
+            <option value="author_desc">Автор (Я-А)</option>
             <option value="publisher_asc">Издательство (А-Я)</option>
+            <option value="publisher_desc">Издательство (Я-А)</option>
             <option value="inventory_desc" selected>Инв. номер (сначала новые)</option>
             <option value="inventory_asc">Инв. номер (сначала старые)</option>
           </select>
@@ -333,59 +335,81 @@
 // ====================== ДАННЫЕ КАТАЛОГА ======================
 const catalog = __CATALOG_DATA__;
 
-// ====================== ЛОГИКА ======================
+// ====================== ВСПОМОГАТЕЛЬНОЕ ======================
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function norm(v) { return String(v == null ? '' : v).toLowerCase().replace(/ё/g, 'е'); }
+function store(key, val) { try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { return null; } }
 
-const state = {
-  search: '',
-  section: '',
-  year: '',
-  language: '',
-  type: '',
-  sort: 'inventory_desc',
-  view: 'grid',
-  size: 'normal'
-};
+// Поддерживаем и новые, и старые имена полей, чтобы ничего не ломалось
+//   file / file_link          -> зашифрованная страница для чтения (папка encrypted_pages)
+//   link / external_link      -> внешняя ссылка (столбец I в Excel)
+function getFileLink(b) { return (b.file_link || b.file || '').trim(); }
+function getExtLink(b)  {
+  const u = (b.external_link || b.link || '').trim();
+  return /^https?:\/\//i.test(u) ? u : '';
+}
+
+const LANG_NAMES = { ru: 'Русский', en: 'English', it: 'Italiano', sa: 'Санскрит', hi: 'Хинди', de: 'Deutsch', fr: 'Français', es: 'Español' };
+
+const state = { search: '', section: '', year: '', language: '', type: '', sort: 'inventory_desc' };
 
 function formatDate(iso) {
   if (!iso) return '';
-  const parts = iso.split('-');
+  const parts = String(iso).split('-');
   if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`;
   return iso;
 }
 
 function getCoverColor(str) {
+  str = String(str || '');
   let hash = 0;
   for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
   const h = Math.abs(hash) % 360;
   return `linear-gradient(135deg, hsl(${h}, 50%, 60%), hsl(${(h + 40) % 360}, 50%, 40%))`;
 }
 
+// Обложка: пробуем несколько вариантов имени файла, иначе — первая буква
+function coverCandidates(book) {
+  const list = [];
+  if (book.cover) list.push(book.cover.startsWith('http') ? book.cover : `covers/${book.cover}`);
+  if (book.inventory) {
+    const inv = String(book.inventory);
+    list.push(`covers/${inv}.jpg`, `covers/${inv.replace(/\s+/g, '_')}.jpg`, `covers/${inv}.png`, `covers/${inv.replace(/\s+/g, '_')}.png`);
+  }
+  return list.map(u => /^https?:/i.test(u) ? u : encodeURI(u));
+}
+function fillCover(coverEl, book) {
+  coverEl.style.background = getCoverColor(book.title);
+  const letter = (book.title || '?').charAt(0).toUpperCase();
+  const urls = coverCandidates(book);
+  if (!urls.length) { coverEl.textContent = letter; return; }
+  let idx = 0;
+  const img = document.createElement('img');
+  img.className = 'cover-photo';
+  img.alt = book.title || '';
+  img.loading = 'lazy';
+  img.onerror = () => {
+    idx++;
+    if (idx < urls.length) img.src = urls[idx];
+    else { img.remove(); coverEl.textContent = letter; }
+  };
+  img.src = urls[0];
+  coverEl.appendChild(img);
+}
+
+// ====================== КАРТОЧКИ И ОКНО КНИГИ ======================
 function createBookCard(book) {
   const card = document.createElement('div');
   card.className = 'book-card';
-  card.dataset.inventory = book.inventory;
-  
+  card.dataset.inventory = book.inventory || '';
+
   const cover = document.createElement('div');
   cover.className = 'book-cover';
-  cover.style.background = getCoverColor(book.title);
-  
-  if (book.cover) {
-    const img = document.createElement('img');
-    img.className = 'cover-photo';
-    img.src = book.cover.startsWith('http') ? book.cover : `covers/${book.cover}`;
-    img.alt = book.title;
-    img.onerror = () => { img.remove(); cover.textContent = book.title.charAt(0).toUpperCase(); };
-    cover.appendChild(img);
-  } else if (book.inventory) {
-    const img = document.createElement('img');
-    img.className = 'cover-photo';
-    img.src = `covers/${book.inventory}.jpg`;
-    img.alt = book.title;
-    img.onerror = () => { img.remove(); cover.textContent = book.title.charAt(0).toUpperCase(); };
-    cover.appendChild(img);
-  } else {
-    cover.textContent = book.title.charAt(0).toUpperCase();
-  }
+  fillCover(cover, book);
 
   const title = document.createElement('div');
   title.className = 'book-title';
@@ -398,302 +422,279 @@ function createBookCard(book) {
   card.appendChild(cover);
   card.appendChild(title);
   card.appendChild(meta);
-
   card.addEventListener('click', () => openModal(book));
   return card;
 }
 
 function openModal(book) {
   const modalContent = document.getElementById('modalContent');
-  
-  let coverHtml = `<div class="book-cover" style="background: ${getCoverColor(book.title)};">`;
-  if (book.cover) {
-    const imgSrc = book.cover.startsWith('http') ? book.cover : `covers/${book.cover}`;
-    coverHtml += `<img class="cover-photo" src="${imgSrc}" alt="${book.title}" onerror="this.remove(); this.parentElement.textContent='${book.title.charAt(0).toUpperCase()}';">`;
-  } else if (book.inventory) {
-    coverHtml += `<img class="cover-photo" src="covers/${book.inventory}.jpg" alt="${book.title}" onerror="this.remove(); this.parentElement.textContent='${book.title.charAt(0).toUpperCase()}';">`;
-  } else {
-    coverHtml += book.title.charAt(0).toUpperCase();
-  }
-  coverHtml += `</div>`;
 
-  // --- ЛОГИКА КНОПОК ---
-  let actionsHtml = '<div class="modal-actions">';
-  
-  // Кнопка для локального файла (зашифрованная страница)
-  if (book.file_link) {
-    actionsHtml += `<a href="${book.file_link}" target="_blank" class="action-btn btn-download">📖 Читать онлайн</a>`;
+  // --- Кнопки ---
+  const fileLink = getFileLink(book);
+  const extLink = getExtLink(book);
+  let actionsHtml = '';
+  if (fileLink) {
+    actionsHtml += `<a href="${esc(encodeURI(fileLink))}" target="_blank" rel="noopener" class="action-btn btn-download">📖 Читать</a>`;
   }
-
-  // Кнопка для внешней ссылки (ЛитРес, магазины)
-  if (book.external_link) {
-    actionsHtml += `<a href="${book.external_link}" target="_blank" class="action-btn btn-external">🔗 Ссылка</a>`;
+  if (extLink) {
+    actionsHtml += `<a href="${esc(extLink)}" target="_blank" rel="noopener noreferrer" class="action-btn btn-external">🔗 Ссылка</a>`;
   }
-  
-  actionsHtml += '</div>';
-  
-  if (actionsHtml === '<div class="modal-actions"></div>') {
-      actionsHtml = '';
-  }
+  if (actionsHtml) actionsHtml = `<div class="modal-actions">${actionsHtml}</div>`;
 
   let tagsHtml = '';
-  if (book.tags && Array.isArray(book.tags)) {
-      tagsHtml = `<div class="book-tags" style="margin-top: 1rem;">` + book.tags.map(t => `<span class="book-tag">${t}</span>`).join('') + `</div>`;
+  if (Array.isArray(book.tags) && book.tags.length) {
+    tagsHtml = `<div class="book-tags" style="margin-top: 1rem;">` + book.tags.map(t => `<span class="book-tag">${esc(t)}</span>`).join('') + `</div>`;
   }
 
   modalContent.innerHTML = `
-    <button class="modal-close" id="modalClose">✕</button>
+    <button class="modal-close" id="modalClose" aria-label="Закрыть">✕</button>
     <div class="modal-header">
-      ${coverHtml}
+      <div class="book-cover" id="modalCover"></div>
       <div class="modal-header-info">
-        <h2>${book.title}</h2>
-        <div class="book-meta">${book.author || 'Автор не указан'}</div>
-        <div class="book-meta">${book.publisher || ''} ${book.year ? '· ' + book.year : ''}</div>
+        <h2>${esc(book.title)}</h2>
+        <div class="book-meta">${esc(book.author || 'Автор не указан')}</div>
+        <div class="book-meta">${esc(book.publisher || '')} ${book.year ? '· ' + esc(book.year) : ''}</div>
       </div>
     </div>
     <div class="modal-fields">
-      <div><span class="label">Раздел</span>${book.section}</div>
-      <div><span class="label">Тип</span>${book.type}</div>
-      <div><span class="label">Экземпляров</span>${book.copies}</div>
-      <div><span class="label">Инвентарный №</span>${book.inventory || '—'}</div>
-      <div><span class="label">Добавлено</span>${formatDate(book.date_added) || '—'}</div>
-      <div><span class="label">Язык</span>${book.language}</div>
+      <div><span class="label">Раздел</span>${esc(book.section || '—')}</div>
+      <div><span class="label">Тип</span>${esc(book.type || '—')}</div>
+      <div><span class="label">Экземпляров</span>${esc(book.copies != null ? book.copies : '—')}</div>
+      <div><span class="label">Инвентарный №</span>${esc(book.inventory || '—')}</div>
+      <div><span class="label">Добавлено</span>${esc(formatDate(book.date_added) || '—')}</div>
+      <div><span class="label">Язык</span>${esc(LANG_NAMES[book.language] || book.language || '—')}</div>
     </div>
     ${actionsHtml}
     ${tagsHtml}
   `;
-
+  fillCover(document.getElementById('modalCover'), book);
   document.getElementById('modalBackdrop').classList.add('open');
   document.getElementById('modalClose').addEventListener('click', closeModal);
 }
 
-function closeModal() {
-  document.getElementById('modalBackdrop').classList.remove('open');
-}
+function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
+document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'modalBackdrop') closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeSidebar(); } });
 
-document.getElementById('modalBackdrop').addEventListener('click', (e) => {
-  if (e.target.id === 'modalBackdrop') closeModal();
-});
-
+// ====================== ФИЛЬТРЫ, СОРТИРОВКА, ВЫВОД ======================
 function renderCatalog() {
   const catalogEl = document.getElementById('catalog');
   catalogEl.innerHTML = '';
-  
-  let filtered = catalog.filter(book => {
+
+  const q = norm(state.search).trim();
+  const filtered = catalog.filter(book => {
     if (state.section && book.section !== state.section) return false;
     if (state.year && String(book.year) !== state.year) return false;
     if (state.language && book.language !== state.language) return false;
     if (state.type && book.type !== state.type) return false;
-    
-    if (state.search) {
-      const q = state.search.toLowerCase();
-      const searchStr = `${book.title} ${book.author} ${book.section} ${book.tags ? book.tags.join(' ') : ''}`.toLowerCase();
-      if (!searchStr.includes(q)) return false;
+    if (q) {
+      const hay = norm([book.title, book.author, book.publisher, book.section, book.type, book.year, book.inventory,
+                        Array.isArray(book.tags) ? book.tags.join(' ') : ''].join(' '));
+      if (!hay.includes(q)) return false;
     }
     return true;
   });
 
+  const cmp = (x, y) => String(x || '').localeCompare(String(y || ''), 'ru', { numeric: true });
   filtered.sort((a, b) => {
     switch (state.sort) {
-      case 'title_asc': return a.title.localeCompare(b.title);
-      case 'title_desc': return b.title.localeCompare(a.title);
+      case 'title_asc': return cmp(a.title, b.title);
+      case 'title_desc': return cmp(b.title, a.title);
       case 'year_desc': return (b.year || 0) - (a.year || 0);
       case 'year_asc': return (a.year || 0) - (b.year || 0);
-      case 'date_desc': return (b.date_added || '').localeCompare(a.date_added || '');
-      case 'date_asc': return (a.date_added || '').localeCompare(b.date_added || '');
-      case 'author_asc': return (a.author || '').localeCompare(b.author || '');
-      case 'publisher_asc': return (a.publisher || '').localeCompare(b.publisher || '');
-      case 'inventory_desc': return (b.inventory || '').localeCompare(a.inventory || '');
-      case 'inventory_asc': return (a.inventory || '').localeCompare(b.inventory || '');
+      case 'date_desc': return cmp(b.date_added, a.date_added);
+      case 'date_asc': return cmp(a.date_added, b.date_added);
+      case 'author_asc': return cmp(a.author, b.author);
+      case 'author_desc': return cmp(b.author, a.author);
+      case 'publisher_asc': return cmp(a.publisher, b.publisher);
+      case 'publisher_desc': return cmp(b.publisher, a.publisher);
+      case 'inventory_desc': return cmp(b.inventory, a.inventory);
+      case 'inventory_asc': return cmp(a.inventory, b.inventory);
       default: return 0;
     }
   });
 
   document.getElementById('resultCount').textContent = `Найдено: ${filtered.length} из ${catalog.length}`;
+  document.querySelectorAll('.filters .sort-btn').forEach(b => b.classList.toggle('active', b.dataset.sort.replace(/_(asc|desc)$/, '') === state.sort.replace(/_(asc|desc)$/, '')));
 
   if (filtered.length === 0) {
     catalogEl.innerHTML = '<div class="no-results">Ничего не найдено. Попробуйте изменить фильтры.</div>';
     return;
   }
+  const frag = document.createDocumentFragment();
+  filtered.forEach(book => frag.appendChild(createBookCard(book)));
+  catalogEl.appendChild(frag);
+}
 
-  filtered.forEach(book => {
-    catalogEl.appendChild(createBookCard(book));
-  });
+function addOptions(selectEl, values, labelFn) {
+  values.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = labelFn ? labelFn(v) : v; selectEl.appendChild(o); });
+}
+
+function syncSidebar() {
+  document.querySelectorAll('#sectionList li').forEach(li => li.classList.toggle('active', li.dataset.section === state.section && !!state.section));
 }
 
 function populateFilters() {
-  const sections = [...new Set(catalog.map(b => b.section))].sort();
-  const years = [...new Set(catalog.map(b => b.year).filter(Boolean))].sort((a,b) => b - a);
-  const types = [...new Set(catalog.map(b => b.type))].sort();
+  const sections = [...new Set(catalog.map(b => b.section).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+  const years = [...new Set(catalog.map(b => b.year).filter(Boolean))].sort((a, b) => b - a);
+  const types = [...new Set(catalog.map(b => b.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+  const langs = [...new Set(catalog.map(b => b.language).filter(Boolean))].sort();
 
-  const sectionFilter = document.getElementById('sectionFilter');
-  sections.forEach(s => {
-    const opt = document.createElement('option');
-    opt.value = s; opt.textContent = s;
-    sectionFilter.appendChild(opt);
-  });
+  addOptions(document.getElementById('sectionFilter'), sections);
+  addOptions(document.getElementById('yearFilter'), years);
+  addOptions(document.getElementById('typeFilter'), types);
+  addOptions(document.getElementById('languageFilter'), langs, l => LANG_NAMES[l] || l);
 
-  const yearFilter = document.getElementById('yearFilter');
-  years.forEach(y => {
-    const opt = document.createElement('option');
-    opt.value = y; opt.textContent = y;
-    yearFilter.appendChild(opt);
-  });
-
-  const typeFilter = document.getElementById('typeFilter');
-  types.forEach(t => {
-    const opt = document.createElement('option');
-    opt.value = t; opt.textContent = t;
-    typeFilter.appendChild(opt);
-  });
-  
   const sectionList = document.getElementById('sectionList');
   sections.forEach(s => {
     const count = catalog.filter(b => b.section === s).length;
     const li = document.createElement('li');
-    li.innerHTML = `<span>${s}</span><span class="count">${count}</span>`;
+    li.dataset.section = s;
+    li.innerHTML = `<span>${esc(s)}</span><span class="count">${count}</span>`;
     li.addEventListener('click', () => {
       state.section = state.section === s ? '' : s;
       document.getElementById('sectionFilter').value = state.section;
-      document.querySelectorAll('#sectionList li').forEach(el => el.classList.remove('active'));
-      if (state.section) li.classList.add('active');
+      syncSidebar();
       renderCatalog();
+      closeSidebar();
     });
     sectionList.appendChild(li);
   });
 
   const allTags = {};
-  catalog.forEach(b => {
-    if (b.tags && Array.isArray(b.tags)) {
-        b.tags.forEach(t => allTags[t] = (allTags[t] || 0) + 1);
-    }
-  });
+  catalog.forEach(b => { if (Array.isArray(b.tags)) b.tags.forEach(t => { allTags[t] = (allTags[t] || 0) + 1; }); });
   const sortedTags = Object.entries(allTags).sort((a, b) => b[1] - a[1]).slice(0, 50);
-  
   const tagList = document.getElementById('tagList');
   sortedTags.forEach(([tag, count]) => {
     const li = document.createElement('li');
-    li.innerHTML = `<span>${tag}</span><span class="count">${count}</span>`;
+    li.innerHTML = `<span>${esc(tag)}</span><span class="count">${count}</span>`;
     li.addEventListener('click', () => {
       document.getElementById('searchInput').value = tag;
       state.search = tag;
       renderCatalog();
+      closeSidebar();
     });
     tagList.appendChild(li);
   });
 }
 
-document.getElementById('searchInput').addEventListener('input', (e) => {
-  state.search = e.target.value;
-  renderCatalog();
-});
+// ====================== БОКОВОЕ МЕНЮ (мобильное) ======================
+function openSidebar() { document.getElementById('sidebar').classList.add('open'); document.getElementById('sidebarBackdrop').classList.add('open'); }
+function closeSidebar() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebarBackdrop').classList.remove('open'); }
+document.getElementById('menuToggle').addEventListener('click', openSidebar);
+document.getElementById('sidebarClose').addEventListener('click', closeSidebar);
+document.getElementById('sidebarBackdrop').addEventListener('click', closeSidebar);
 
-document.getElementById('sectionFilter').addEventListener('change', (e) => {
-  state.section = e.target.value;
-  renderCatalog();
+// ====================== ОБРАБОТЧИКИ ======================
+document.getElementById('searchInput').addEventListener('input', (e) => { state.search = e.target.value; renderCatalog(); });
+[['sectionFilter', 'section'], ['yearFilter', 'year'], ['languageFilter', 'language'], ['typeFilter', 'type']].forEach(([id, key]) => {
+  document.getElementById(id).addEventListener('change', (e) => { state[key] = e.target.value; if (key === 'section') syncSidebar(); renderCatalog(); });
 });
-
-document.getElementById('yearFilter').addEventListener('change', (e) => {
-  state.year = e.target.value;
-  renderCatalog();
-});
-
-document.getElementById('languageFilter').addEventListener('change', (e) => {
-  state.language = e.target.value;
-  renderCatalog();
-});
-
-document.getElementById('typeFilter').addEventListener('change', (e) => {
-  state.type = e.target.value;
-  renderCatalog();
-});
-
-document.getElementById('sortSelect').addEventListener('change', (e) => {
-  state.sort = e.target.value;
-  renderCatalog();
-});
+document.getElementById('sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderCatalog(); });
 
 document.getElementById('clearFilters').addEventListener('click', () => {
   state.search = ''; state.section = ''; state.year = ''; state.language = ''; state.type = '';
-  document.getElementById('searchInput').value = '';
-  document.getElementById('sectionFilter').value = '';
-  document.getElementById('yearFilter').value = '';
-  document.getElementById('languageFilter').value = '';
-  document.getElementById('typeFilter').value = '';
+  ['searchInput', 'sectionFilter', 'yearFilter', 'languageFilter', 'typeFilter'].forEach(id => { document.getElementById(id).value = ''; });
+  syncSidebar();
   renderCatalog();
 });
 
-document.querySelectorAll('.sort-btn').forEach(btn => {
+// Кнопки быстрой сортировки: повторный клик меняет направление
+document.querySelectorAll('.filters .sort-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    const sort = btn.dataset.sort;
-    if (state.sort === sort) {
-      state.sort = sort.replace('_asc', '_desc').replace('_desc', '_asc');
+    const base = btn.dataset.sort.replace(/_(asc|desc)$/, '');
+    if (state.sort.replace(/_(asc|desc)$/, '') === base) {
+      state.sort = state.sort.endsWith('_asc') ? base + '_desc' : base + '_asc';
     } else {
-      state.sort = sort;
+      state.sort = btn.dataset.sort;
     }
     document.getElementById('sortSelect').value = state.sort;
     renderCatalog();
   });
 });
 
+const catalogEl = document.getElementById('catalog');
 document.getElementById('gridViewBtn').addEventListener('click', () => {
   document.getElementById('gridViewBtn').classList.add('active');
   document.getElementById('listViewBtn').classList.remove('active');
-  document.getElementById('catalog').classList.remove('list-view');
+  catalogEl.classList.remove('list-view');
 });
-
 document.getElementById('listViewBtn').addEventListener('click', () => {
   document.getElementById('listViewBtn').classList.add('active');
   document.getElementById('gridViewBtn').classList.remove('active');
-  document.getElementById('catalog').classList.add('list-view');
+  catalogEl.classList.add('list-view');
 });
-
-['cardSizeCompact', 'cardSizeNormal', 'cardSizeLarge'].forEach(id => {
-  document.getElementById(id).addEventListener('click', (e) => {
-    document.getElementById('catalog').classList.remove('card-compact', 'card-normal', 'card-large');
-    document.getElementById('catalog').classList.add(id.replace('cardSize', 'card-').toLowerCase());
-    document.querySelectorAll('.view-toggle-group button').forEach(b => b.classList.remove('active'));
-    e.target.classList.add('active');
+const SIZE_BTNS = { cardSizeCompact: 'card-compact', cardSizeNormal: 'card-normal', cardSizeLarge: 'card-large' };
+Object.keys(SIZE_BTNS).forEach(id => {
+  document.getElementById(id).addEventListener('click', () => {
+    catalogEl.classList.remove('card-compact', 'card-normal', 'card-large');
+    catalogEl.classList.add(SIZE_BTNS[id]);
+    Object.keys(SIZE_BTNS).forEach(o => document.getElementById(o).classList.toggle('active', o === id));
+    store('cardSize', id);
   });
 });
 
+// ====================== ЗАПУСК ======================
 document.addEventListener('DOMContentLoaded', () => {
-  const totalCount = document.getElementById('totalCount');
-  if (totalCount) totalCount.textContent = catalog.length;
-  
+  document.getElementById('totalCount').textContent = catalog.length;
   populateFilters();
   renderCatalog();
-  
+
+  // Тема
   const themeToggle = document.getElementById('themeToggle');
-  const currentTheme = localStorage.getItem('theme') || 'light';
-  document.documentElement.setAttribute('data-theme', currentTheme);
-  themeToggle.textContent = currentTheme === 'dark' ? '☀️' : '🌙';
-  
+  const applyTheme = (t) => { document.documentElement.setAttribute('data-theme', t); themeToggle.textContent = t === 'dark' ? '☀️' : '🌙'; };
+  applyTheme(store('theme') || 'light');
   themeToggle.addEventListener('click', () => {
-    const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('theme', theme);
-    themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
+    const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(t); store('theme', t);
   });
 
+  // Размер шрифта
+  const fontBtn = document.getElementById('fontSizeToggle');
+  const applyFont = (on) => { document.documentElement.classList.toggle('font-large', on); fontBtn.textContent = on ? 'A−' : 'A+'; };
+  applyFont(store('fontLarge') === '1');
+  fontBtn.addEventListener('click', () => {
+    const on = !document.documentElement.classList.contains('font-large');
+    applyFont(on); store('fontLarge', on ? '1' : '0');
+  });
+
+  // Запомненный размер карточек
+  const savedSize = store('cardSize');
+  if (savedSize && SIZE_BTNS[savedSize]) document.getElementById(savedSize).click();
+
+  // Часы (Рим)
   const clock = document.getElementById('liveClock');
-  setInterval(() => {
-    const now = new Date();
-    clock.textContent = now.toLocaleTimeString('ru-RU');
-  }, 1000);
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Rome' }); };
+  tick(); setInterval(tick, 1000);
 
+  // Кнопка «наверх»
   const backToTop = document.getElementById('backToTop');
-  window.addEventListener('scroll', () => {
-    backToTop.classList.toggle('visible', window.scrollY > 300);
-  });
+  window.addEventListener('scroll', () => backToTop.classList.toggle('visible', window.scrollY > 300));
   backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
+  // Подсказка первого визита
   const tip = document.getElementById('firstVisitTip');
-  if (!localStorage.getItem('tipShown')) {
+  if (!store('tipShown')) {
     setTimeout(() => tip.classList.add('visible'), 1500);
-    document.getElementById('tipClose').addEventListener('click', () => {
-      tip.classList.remove('visible');
-      localStorage.setItem('tipShown', 'true');
+    document.getElementById('tipClose').addEventListener('click', () => { tip.classList.remove('visible'); store('tipShown', 'true'); });
+  }
+
+  // Голосовой поиск (показывается только если браузер поддерживает)
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = document.getElementById('micBtn');
+  if (SR) {
+    micBtn.style.display = 'flex';
+    micBtn.addEventListener('click', () => {
+      const rec = new SR();
+      rec.lang = 'ru-RU'; rec.interimResults = false; rec.maxAlternatives = 1;
+      micBtn.classList.add('listening');
+      rec.onresult = (e) => {
+        const text = e.results[0][0].transcript;
+        document.getElementById('searchInput').value = text;
+        state.search = text; renderCatalog();
+      };
+      rec.onend = rec.onerror = () => micBtn.classList.remove('listening');
+      try { rec.start(); } catch (err) { micBtn.classList.remove('listening'); }
     });
   }
 });
