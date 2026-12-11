@@ -37,3 +37,6 @@ protected_pages/
 
 # PDF/DOC/DJVU файлы остаются только у вас на компьютере
 files/
+*.bat  
+catalog_template.html  
+.staticrypt.json  
