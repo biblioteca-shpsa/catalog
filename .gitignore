@@ -1,24 +1,33 @@
 # Local Netlify folder
 .netlify
 
-# --- Абсолютно все Python-скрипты (они не нужны на сайте) ---
+# --- Все Python-скрипты (на сайте не нужны) ---
 *.py
+__pycache__/
 
 # --- Инструкции и документация ---
 *.docx
 *.txt
 README.md
 Инструкция.docx
+# robots.txt нужен сайту, поэтому исключение для него (должно идти ПОСЛЕ *.txt)
+!robots.txt
 
 # --- Бэкапы и отчёты Excel ---
 *.xlsx
 *.xls
 ~$*.xlsx
+~$*
+
+# --- Старые версии сайта (index_old.html весит 450 КБ и может содержать лишнее) ---
+index_old.html
+*_old.html
+*_backup.*
 
 # --- Служебные картинки ---
 https_biblioteka-shpsa_pages_dev*.png
 
-# --- ВАЖНО: Папки, которые ДОЛЖНЫ быть на сайте ---
+# --- Папки, которые ДОЛЖНЫ быть на сайте ---
 !encrypted_pages/
 !covers/
 

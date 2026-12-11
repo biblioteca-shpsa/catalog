@@ -8,8 +8,7 @@ echo   %date% %time%
 echo ============================================================
 echo.
 
-echo [1/6] Пересборка index.html...
-REM Используем Python 3.15 для сборки (там есть pandas)
+echo [1/5] Пересборка index.html...
 C:\Python315\python.exe update_catalog_from_xlsx.py Каталог.xlsx catalog_template.html index.html
 if %errorlevel% neq 0 (
     echo.
@@ -19,23 +18,44 @@ if %errorlevel% neq 0 (
 )
 echo.
 
-echo [2/6] Шифрование книг...
-REM Используем Python 3.15 для шифрования (там есть pymupdf)
-C:\Python315\python.exe protect_books.py
-if %errorlevel% neq 0 (
-    echo.
-    echo ОШИБКА при шифровании книг! Проверьте сообщения выше.
-    pause
-    exit /b 1
+echo [2/5] Проверка на новые книги (шифрование)...
+REM Считаем количество файлов в исходниках и в зашифрованной папке
+set "SRC_DIR=protected_pages"
+if not exist "%SRC_DIR%" set "SRC_DIR=files"
+
+set "SRC_COUNT=0"
+set "ENC_COUNT=0"
+
+if exist "%SRC_DIR%" (
+    for /f %%A in ('dir /b /a-d "%SRC_DIR%\*.*" 2^>nul ^| find /c /v ""') do set SRC_COUNT=%%A
+)
+if exist "encrypted_pages" (
+    for /f %%A in ('dir /b /a-d "encrypted_pages\*.*" 2^>nul ^| find /c /v ""') do set ENC_COUNT=%%A
+)
+
+echo   Исходников в %SRC_DIR%: %SRC_COUNT%
+echo   Зашифрованных страниц: %ENC_COUNT%
+
+if %SRC_COUNT% GTR %ENC_COUNT% (
+    echo   Найдены новые книги! Запускаю шифрование...
+    C:\Python315\python.exe protect_books.py
+    if %errorlevel% neq 0 (
+        echo.
+        echo ОШИБКА при шифровании книг! Проверьте сообщения выше.
+        pause
+        exit /b 1
+    )
+) else (
+    echo   Новых книг нет. Пропускаю шифрование для экономии времени.
 )
 echo.
 
-echo [3/6] Проверка каталога (check_site.py)...
+echo [3/5] Проверка каталога (check_site.py)...
 C:\Python315\python.exe check_site.py
 echo   (замечания со знаком ! не блокируют публикацию, но их стоит просмотреть)
 echo.
 
-echo [4/6] git add ...
+echo [4/5] git add и защита от утечек...
 git add -A
 if %errorlevel% neq 0 (
     echo ОШИБКА git add!
@@ -57,11 +77,10 @@ if not "%LEAKSIZE%"=="0" (
 )
 echo.
 
-echo [5/6] git commit ...
+echo [5/5] git commit и git push...
 git commit -m "Update catalog and encrypted pages"
 echo.
 
-echo [6/6] git push ...
 git push
 if %errorlevel% neq 0 (
     echo.
